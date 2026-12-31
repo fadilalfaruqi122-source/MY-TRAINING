@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Latihanku</title>
+<meta name="claude:search" content="Latihanku adalah aplikasi latihan lari, sepeda, dan gym berbahasa Indonesia. Memantau detak jantung lewat Bluetooth, mengimpor file aktivitas jam (FIT, TCX, GPX, CSV), menampilkan zona detak jantung, grafik progres, dan jadwal mingguan.">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#17191c;--mute:#626873;--line:#e2e4e8;--acc:#1f63c4;--onacc:#fff;--s1:#257de0;--s2:#f47230;--s3:#00b894;--z1:#9cc3f0;--z2:#6ea5e8;--z3:#4286d8;--z4:#2566b5;--z5:#154785;--bad:#c22f2f;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])){--bg:#111214;--card:#191a1d;--ink:#eee;--mute:#a0a4ab;--line:#2e3035;--acc:#62a6f5;--onacc:#0b1520;--s1:#338ced;--s2:#e76624;--s3:#00a888;--z1:#1d4a7d;--z2:#2766aa;--z3:#3584d6;--z4:#69a8ec;--z5:#a9cff8;--bad:#f07171;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111214;--card:#191a1d;--ink:#eee;--mute:#a0a4ab;--line:#2e3035;--acc:#62a6f5;--onacc:#0b1520;--s1:#338ced;--s2:#e76624;--s3:#00a888;--z1:#1d4a7d;--z2:#2766aa;--z3:#3584d6;--z4:#69a8ec;--z5:#a9cff8;--bad:#f07171;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:12px 12px 90px}
+h1{font-size:20px;margin:6px 0 12px}h2{font-size:15px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+button,input,select,.btn{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 12px;min-height:42px}
+button,.btn{cursor:pointer;display:inline-block}
+button.pri{background:var(--acc);color:var(--onacc);border-color:var(--acc);font-weight:600}
+button.del{color:var(--bad)}
+input,select{width:100%;min-width:0}input[type=checkbox]{width:22px;min-height:22px}
+label{display:block;font-size:13px;color:var(--mute)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}.row>*{flex:1}
+.mute{color:var(--mute);font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:8px}
+.stat b{display:block;font-size:22px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;border-radius:0;font-size:12px;color:var(--mute);min-height:56px;background:none;padding:4px}
+nav button[aria-current=page]{color:var(--acc);font-weight:700;box-shadow:inset 0 3px var(--acc)}
+.hr{font-size:88px;font-weight:700;text-align:center;line-height:1.1;font-variant-numeric:tabular-nums}
+.zone{text-align:center;font-weight:600;margin-bottom:8px}
+.zbar{display:grid;grid-template-columns:92px 1fr 62px;gap:8px;align-items:center;font-size:13px;margin:5px 0}
+.zbar i{display:block;height:12px;border-radius:0 4px 4px 0}
+svg{width:100%;height:auto;display:block}svg text{fill:var(--mute);font-size:11px}
+.legend{display:flex;gap:14px;font-size:13px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid var(--line);padding:5px;text-align:left}
+.item{display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:9px 0}
+.item:last-child{border:0}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;max-width:340px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);padding:5px 9px;border-radius:7px;font-size:12px;display:none;z-index:9}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav"></nav>
+<div id="tip"></div>
+<dialog id="dlg"><p id="dlgMsg"></p><div class="row"><button id="dlgNo">Batal</button><button class="pri" id="dlgYes">Ya</button></div></dialog>
+<script>
+'use strict';
+const KEY='latihanku.v1';
+const DAYS=['Senin','Selasa','Rabu','Kamis','Jumat','Sabtu','Minggu'];
+const SPORT={run:'Lari/Jalan',bike:'Sepeda',gym:'Gym',other:'Lainnya'};
+const ZN=['Z1 Pemulihan','Z2 Dasar','Z3 Tempo','Z4 Ambang','Z5 Maksimal'];
+const EX=['Bench Press','Calf Raise','Cardio','Carry','Chop','Core','Crunch','Curl','Deadlift','Flye','Hip Raise','Hip Stability','Hip Swing','Hyperextension','Lateral Raise','Leg Curl','Leg Raise','Lunge','Olympic Lift','Plank','Plyo','Pull Up','Push Up','Row','Shoulder Press','Shoulder Stability','Shrug','Sit Up','Squat','Total Body','Triceps Extension'];
+const P=(type,title,min,zone)=>({type,title,min,zone});
+const defPlan=()=>[[P('run','Lari santai',30,2)],[P('gym','Full body: squat, bench, row',45,0)],[P('bike','Sepeda santai',45,2)],[],[P('gym','Full body: deadlift, press, pull up',45,0)],[P('run','Lari jauh',50,2)],[]];
+let S={profile:{age:'',max:'',rest:''},acts:[],plan:defPlan(),done:{}};
+let storageOK=true;
+try{const r=localStorage.getItem(KEY);if(r)S=Object.assign(S,JSON.parse(r))}catch(e){storageOK=false}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));storageOK=true}catch(e){storageOK=false;msg('Data tidak bisa disimpan di browser ini. Unduh cadangan di Pengaturan.')}};
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dkey=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const weekStart=t=>{const d=new Date(t);d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);return d};
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const clock=s=>{s=Math.round(s);const h=s/3600|0,m=s%3600/60|0,x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
+const num=(v,d=1)=>Number(v).toLocaleString('id-ID',{maximumFractionDigits:d});
+
+function ask(text,yes,onlyOk){$('dlgMsg').textContent=text;$('dlgNo').style.display=onlyOk?'none':'';$('dlgYes').textContent=onlyOk?'OK':'Ya';$('dlgYes').onclick=()=>{$('dlg').close();yes&&yes()};$('dlgNo').onclick=()=>$('dlg').close();if(!$('dlg').open)$('dlg').showModal()}
+const msg=t=>ask(t,null,true);
+
+/* ---------- zona ---------- */
+const maxHR=()=>+S.profile.max||(+S.profile.age?Math.round(208-0.7*S.profile.age):190);
+function bounds(){const m=maxHR(),r=+S.profile.rest||0;return [.5,.6,.7,.8,.9].map(p=>Math.round(r&&r<m?r+(m-r)*p:m*p))}
+const zoneOf=hr=>bounds().filter(b=>hr>=b).length;
+function zoneSecs(hist){const z=[0,0,0,0,0];for(const k in hist||{}){const i=zoneOf(+k);if(i)z[i-1]+=hist[k]}return z}
+function zoneHTML(z){const mx=Math.max(1,...z),b=bounds();return z.map((s,i)=>`<div class="zbar"><span>${ZN[i]}<br><span class="mute">≥ ${b[i]} bpm</span></span><span><i style="width:${s/mx*100}%;background:var(--z${i+1})"></i></span><span>${clock(s)}</span></div>`).join('')}
+/* samples: [[detik,hr]] */
+function summarizeHR(samples){const hist={};let sum=0,n=0,max=0;for(let i=0;i<samples.length;i++){const [t,h]=samples[i];if(!(h>0))continue;const dt=Math.min(30,Math.max(0,(i+1<samples.length?samples[i+1][0]:t+1)-t));hist[h]=(hist[h]||0)+dt;sum+=h*dt;n+=dt;if(h>max)max=h}return {hist,avgHR:n?Math.round(sum/n):0,maxHR:max}}
+
+function addAct(a){if(S.acts.some(x=>x.type===a.type&&Math.abs(x.start-a.start)<60000))return false;a.id=Date.now().toString(36)+Math.random().toString(36).slice(2,7);S.acts.push(a);S.acts.sort((x,y)=>y.start-x.start);return true}
+
+/* ---------- impor ---------- */
+function parseFIT(buf){
+  const v=new DataView(buf),hs=v.getUint8(0);
+  if(buf.byteLength<14||String.fromCharCode(...new Uint8Array(buf,8,4))!=='.FIT')throw Error('bukan file FIT');
+  const end=Math.min(buf.byteLength,hs+v.getUint32(4,true)),defs={},ses=[],rec=[],sets=[];let p=hs,last=0;
+  const read=(o,size,bt,le)=>{const t=bt&31;
+    if(t===0||t===2||t===10||t===13){const x=v.getUint8(o);return x===255||(t===10&&x===0)?null:x}
+    if(t===1){const x=v.getInt8(o);return x===127?null:x}
+    if((t===4||t===11)&&size>=2){const x=v.getUint16(o,le);return x===65535?null:x}
+    if((t===6||t===12)&&size>=4){const x=v.getUint32(o,le);return x===4294967295?null:x}
+    return null};
+  while(p<end){
+    const h=v.getUint8(p++);
+    if(!(h&128)&&(h&64)){
+      const le=v.getUint8(p+1)===0,g=v.getUint16(p+2,le),n=v.getUint8(p+4);p+=5;
+      const f=[];for(let i=0;i<n;i++,p+=3)f.push([v.getUint8(p),v.getUint8(p+1),v.getUint8(p+2)]);
+      let dev=0;if(h&32){const m=v.getUint8(p++);for(let i=0;i<m;i++,p+=3)dev+=v.getUint8(p+1)}
+      defs[h&15]={g,le,f,dev};continue}
+    const d=defs[h&128?(h>>5)&3:h&15];if(!d)throw Error('file FIT rusak');
+    const m={};for(const [no,size,bt] of d.f){m[no]=read(p,size,bt,d.le);p+=size}p+=d.dev;
+    if(h&128){const off=h&31;last+=(off-(last&31)+32)%32;m[253]=last}else if(m[253]!=null)last=m[253];
+    if(d.g===18)ses.push(m);else if(d.g===20)rec.push(m);else if(d.g===225)sets.push(m);
+  }
+  const ms=t=>(t+631065600)*1000;
+  return ses.map(s=>{
+    const sp=s[5],sub=s[6],type=sp===2?'bike':(sp===10||sub===20)?'gym':(sp===1||sp===11||sp===17||(sp===4&&sub===1))?'run':'other';
+    const t0=s[2]??rec[0]?.[253],dur=(s[8]??s[7]??0)/1000,t1=t0+(s[7]??s[8]??0)/1000+5;
+    const hr=summarizeHR(rec.filter(r=>r[253]>=t0&&r[253]<=t1&&r[3]).map(r=>[r[253]-t0,r[3]]));
+    const st=sets.filter(x=>x[5]===1&&(x[253]??x[6])>=t0&&(x[253]??x[6])<=t1+60).map(x=>({ex:EX[x[7]]||'Latihan',reps:x[3]||0,kg:x[4]!=null?x[4]/16:0}));
+    return {type,start:ms(t0),dur,dist:(s[9]||0)/100000,cal:s[11]||0,...hr,avgHR:s[16]||hr.avgHR,maxHR:s[17]||hr.maxHR,sets:st,src:'file FIT'}});
+}
+const km=(a,b)=>{const R=6371,r=Math.PI/180,x=(b[1]-a[1])*r*Math.cos((a[0]+b[0])*r/2),y=(b[0]-a[0])*r;return R*Math.hypot(x,y)};
+const typeFrom=s=>/cycl|bik|sepeda|ride/i.test(s)?'bike':/strength|kekuatan|gym|beban|weight/i.test(s)?'gym':/run|walk|hik|lari|jalan|9/i.test(s)?'run':'other';
+function parseXML(text){
+  const x=new DOMParser().parseFromString(text,'application/xml');
+  if(x.getElementsByTagName('parsererror').length)throw Error('XML tidak terbaca');
+  const all=(n,t)=>[...n.getElementsByTagNameNS('*',t)],one=(n,t)=>all(n,t)[0]?.textContent?.trim();
+  const tcx=all(x,'Activity').length>0;
+  return all(x,tcx?'Activity':'trk').map(a=>{
+    const pts=all(a,tcx?'Trackpoint':'trkpt');let t0=null,t1=null,dist=0,prev=null;const s=[];
+    for(const p of pts){
+      const t=Date.parse(one(p,tcx?'Time':'time'));if(!t)continue;t0??=t;t1=t;
+      const h=tcx?all(p,'HeartRateBpm')[0]?.textContent.trim():one(p,'hr');if(h)s.push([(t-t0)/1000,Math.round(+h)]);
+      if(tcx){const d=one(p,'DistanceMeters');if(d)dist=Math.max(dist,+d/1000)}
+      else{const c=[+p.getAttribute('lat'),+p.getAttribute('lon')];if(prev)dist+=km(prev,c);prev=c}
+    }
+    if(t0==null)return null;
+    let dur=(t1-t0)/1000,cal=0;
+    if(tcx){const laps=all(a,'Lap');const lt=laps.reduce((n,l)=>n+(+one(l,'TotalTimeSeconds')||0),0);if(lt)dur=lt;cal=laps.reduce((n,l)=>n+(+one(l,'Calories')||0),0);const ld=laps.reduce((n,l)=>n+(+([...l.children].find(c=>c.localName==='DistanceMeters')?.textContent)||0),0);if(ld)dist=ld/1000}
+    return {type:typeFrom(tcx?a.getAttribute('Sport')||'':one(a,'type')||one(a,'name')||''),start:t0,dur,dist,cal,...summarizeHR(s),sets:[],src:tcx?'file TCX':'file GPX'}
+  }).filter(Boolean);
+}
+/* "1,234" bisa berarti ribuan atau desimal, tergantung ekspor */
+function csvNum(s,decimal){s=(s||'').replace(/[^\d.,]/g,'');if(!s)return 0;
+  if(s.includes(',')&&s.includes('.'))return s.lastIndexOf(',')>s.lastIndexOf('.')?+s.replace(/\./g,'').replace(',','.'):+s.replace(/,/g,'');
+  if(decimal)return +s.replace(',','.');return +s.replace(/[.,](?=\d{3}$)/,'').replace(',','.')}
+function parseCSV(text){
+  text=text.replace(/^\uFEFF/,'');const first=text.split('\n')[0],sep=first.split(';').length>first.split(',').length?';':',';
+  const rows=[];let row=[],c='',q=false;
+  for(let i=0;i<text.length;i++){const ch=text[i];
+    if(q){if(ch==='"'){if(text[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}
+    else if(ch==='"')q=true;else if(ch===sep){row.push(c);c=''}else if(ch==='\n'){row.push(c.replace(/\r$/,''));rows.push(row);row=[];c=''}else c+=ch}
+  if(c||row.length){row.push(c);rows.push(row)}
+  const head=(rows.shift()||[]).map(h=>h.trim().toLowerCase());
+  const col=(...n)=>head.findIndex(h=>n.includes(h));
+  const iT=col('activity type','jenis aktivitas','tipe aktivitas'),iD=col('date','tanggal'),iDist=col('distance','jarak'),iDur=col('time','waktu','duration','durasi'),iA=col('avg hr','dj rata-rata','avg heart rate'),iM=col('max hr','dj maks','max heart rate'),iC=col('calories','kalori');
+  if(iD<0||iDur<0)throw Error('kolom tanggal/waktu tidak ditemukan. Gunakan CSV daftar aktivitas Garmin Connect berbahasa Inggris');
+  return rows.map(r=>{const start=Date.parse((r[iD]||'').replace(' ','T'));const dur=(r[iDur]||'').split(':').reduce((n,p)=>n*60+parseFloat(p.replace(',','.')),0);
+    if(!start||!dur)return null;const type=typeFrom(r[iT]||''),avg=Math.round(csvNum(r[iA]))||0;
+    return {type,start,dur,dist:/swim|renang|track running/i.test(r[iT]||'')?csvNum(r[iDist])/1000:csvNum(r[iDist],true),cal:csvNum(r[iC]),avgHR:avg,maxHR:Math.round(csvNum(r[iM]))||0,hist:{},sets:[],src:'file CSV'}}).filter(Boolean);
+}
+async function unzip(buf){
+  const v=new DataView(buf),u=new Uint8Array(buf);let e=buf.byteLength-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw Error('ZIP rusak');let p=v.getUint32(e+16,true);const out=[];
+  for(let i=0,n=v.getUint16(e+10,true);i<n;i++){
+    const method=v.getUint16(p+10,true),size=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),off=v.getUint32(p+42,true);
+    const name=new TextDecoder().decode(u.subarray(p+46,p+46+nl));p+=46+nl+v.getUint16(p+30,true)+v.getUint16(p+32,true);
+    if(!/\.(fit|tcx|gpx|csv)$/i.test(name))continue;
+    const s=off+30+v.getUint16(off+26,true)+v.getUint16(off+28,true);let data=u.slice(s,s+size);
+    if(method===8)data=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    out.push({name,buf:data.buffer});
+  }
+  return out;
+}
+async function parseFile(name,buf){
+  if(/\.zip$/i.test(name)){let all=[];for(const f of await unzip(buf))all=all.concat(await parseFile(f.name,f.buf));return all}
+  if(/\.fit$/i.test(name))return parseFIT(buf);
+  const t=new TextDecoder().decode(buf).trim();
+  if(/\.(tcx|gpx)$/i.test(name))return parseXML(t);
+  if(/\.csv$/i.test(name))return parseCSV(t);
+  throw Error('format tidak didukung');
+}
+async function importFiles(files){
+  let added=0,dup=0;const err=[];
+  for(const f of files){try{const acts=await parseFile(f.name,await f.arrayBuffer());if(!acts.length)err.push(f.name+': tidak ada aktivitas');for(const a of acts)addAct(a)?added++:dup++}catch(e){err.push(f.name+': '+e.message)}}
+  save();render();msg(`${added} aktivitas ditambahkan${dup?`, ${dup} sudah ada`:''}.${err.length?' Gagal: '+err.join('; '):''}`);
+}
+
+/* ---------- live ---------- */
+let L=null,dev=null,hrNow=0,cadNow=0,spdNow=0,hrAt=0,tick=null,watch=null,wake=null,restEnd=0,lastBeep=0;
+const bleOK=()=>!!navigator.bluetooth&&(!document.featurePolicy||document.featurePolicy.allowsFeature('bluetooth'));
+async function connect(){
+  try{
+    dev=await navigator.bluetooth.requestDevice({filters:[{services:['heart_rate']}],optionalServices:['running_speed_and_cadence']});
+    dev.addEventListener('gattserverdisconnected',()=>{hrNow=0;cadNow=0;spdNow=0;paintLive();if(dev)setTimeout(()=>link().catch(()=>{}),2000)});
+    await link();render();
+  }catch(e){if(e.name!=='NotFoundError')msg('Gagal menghubungkan: '+e.message)}
+}
+async function link(){
+  const g=await dev.gatt.connect();
+  const c=await (await g.getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement');
+  c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;hrNow=v.getUint8(0)&1?v.getUint16(1,true):v.getUint8(1);hrAt=Date.now();paintLive()});
+  await c.startNotifications();
+  try{const r=await (await g.getPrimaryService('running_speed_and_cadence')).getCharacteristic('rsc_measurement');
+    r.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;spdNow=v.getUint16(1,true)/256*3.6;cadNow=v.getUint8(3)});await r.startNotifications()}catch(e){}
+}
+const elapsed=()=>L?((L.pausedAt||Date.now())-L.start-L.paused)/1000:0;
+async function lockScreen(){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(L&&!document.hidden)lockScreen()});
+function startLive(type,target,gps){
+  L={type,target,start:Date.now(),paused:0,pausedAt:0,samples:[],sets:[],dist:0,prev:null,gps:''};
+  lockScreen();
+  if(gps&&type!=='gym'&&navigator.geolocation)watch=navigator.geolocation.watchPosition(p=>{if(!L||L.pausedAt)return;const c=[p.coords.latitude,p.coords.longitude];if(p.coords.accuracy>30)return;if(!L.prev){L.prev=c;L.gps='GPS aktif';return}const d=km(L.prev,c);if(d>.005){L.dist+=d;L.prev=c}},()=>{if(L)L.gps='GPS tidak tersedia'},{enableHighAccuracy:true,maximumAge:2000});
+  tick=setInterval(()=>{
+    if(!L)return;
+    if(!L.pausedAt&&hrNow&&Date.now()-hrAt<5000){L.samples.push([Math.round(elapsed()),hrNow]);
+      if(L.target){const z=zoneOf(hrNow);if(z!==L.target&&elapsed()>120&&Date.now()-lastBeep>30000){lastBeep=Date.now();navigator.vibrate&&navigator.vibrate(z>L.target?[300,150,300]:[800])}}}
+    if(restEnd&&Date.now()>=restEnd){restEnd=0;navigator.vibrate&&navigator.vibrate([500,200,500])}
+    paintLive()},1000);
+  render();
+}
+function stopLive(keep){
+  if(keep&&L){const hr=summarizeHR(L.samples);addAct({type:L.type,start:L.start,dur:elapsed(),dist:L.dist,cal:0,...hr,sets:L.sets,src:'pemantauan langsung'});save()}
+  clearInterval(tick);if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;wake&&wake.release().catch(()=>{});L=null;restEnd=0;
+  if(keep)tab='riwayat';render();
+}
+function paintLive(){
+  if(tab!=='live'||!$('hr'))return;
+  const z=hrNow?zoneOf(hrNow):0;
+  $('hr').textContent=hrNow||'--';$('hr').style.color=z?`var(--z${Math.max(z,3)})`:'';
+  let t=z?ZN[z-1]:hrNow?'Di bawah Z1':'Belum ada data detak jantung';
+  if(L&&L.target&&z)t+=z>L.target?' · pelankan':z<L.target?' · tambah tenaga':' · pas di target';
+  $('zn').textContent=t;
+  if(!L)return;
+  $('tm').textContent=clock(elapsed());
+  if($('ds'))$('ds').textContent=num(L.dist,2);
+  if($('sp'))$('sp').textContent=spdNow?num(spdNow):elapsed()>0&&L.dist?num(L.dist/elapsed()*3600):'--';
+  if($('cd'))$('cd').textContent=cadNow||'--';
+  if($('gps'))$('gps').textContent=L.gps;
+  if($('rest'))$('rest').textContent=restEnd?'Istirahat '+clock((restEnd-Date.now())/1000):'';
+  $('lz').innerHTML=zoneHTML(zoneSecs(summarizeHR(L.samples).hist));
+}
+
+/* ---------- tampilan ---------- */
+let tab='beranda',filter='all',editDay=null;
+const TABS=[['beranda','Progres'],['live','Langsung'],['riwayat','Riwayat'],['program','Program'],['atur','Pengaturan']];
+const todayIdx=()=>(new Date().getDay()+6)%7;
+const isDone=(date,i,p)=>S.done[date+'#'+i]??S.acts.some(a=>a.type===p.type&&dkey(a.start)===date);
+function planList(day,date){
+  if(!S.plan[day].length)return '<p class="mute">Hari istirahat.</p>';
+  return S.plan[day].map((p,i)=>`<div class="item"><label style="display:flex;gap:10px;align-items:center;color:inherit;font-size:15px"><input type="checkbox" data-act="done" data-k="${date}#${i}" ${isDone(date,i,p)?'checked':''}><span>${esc(p.title)}<br><span class="mute">${SPORT[p.type]} · ${p.min} menit${p.zone?' · target Z'+p.zone:''}</span></span></label><button data-act="go" data-d="${day}" data-i="${i}">Mulai</button></div>`).join('');
+}
+function bars(weeks,series,unit){
+  const W=340,H=150,max=Math.max(1,...weeks.map(w=>series.reduce((n,s)=>n+w[s.k],0))),step=(W-30)/weeks.length;
+  let o=`<svg viewBox="0 0 ${W} ${H}" role="img"><line x1="30" x2="${W}" y1="125" y2="125" stroke="var(--line)"/><line x1="30" x2="${W}" y1="15" y2="15" stroke="var(--line)"/><text x="0" y="19">${num(max,0)}</text><text x="0" y="129">0</text>`;
+  weeks.forEach((w,i)=>{let y=125;const x=34+i*step;const tip=`Minggu ${w.label}: `+series.map(s=>`${s.n} ${num(w[s.k],0)} ${unit}`).join(', ');
+    for(const s of series){const h=w[s.k]/max*110;if(h<=0)continue;y-=h;o+=`<rect x="${x}" y="${y}" width="${step-10}" height="${Math.max(1,h-2)}" rx="3" fill="var(${s.c})"/>`}
+    o+=`<text x="${x+(step-10)/2}" y="141" text-anchor="middle">${w.label}</text><rect x="${x-5}" y="10" width="${step}" height="118" fill="transparent" data-tip="${tip}"/>`});
+  return o+'</svg>';
+}
+function view(){
+  if(tab==='beranda'){
+    const ws=weekStart(Date.now()),week=S.acts.filter(a=>a.start>=+ws);
+    const weeks=[...Array(8)].map((_,i)=>{const a=addDays(ws,(i-7)*7),b=addDays(a,7),w={label:a.getDate()+'/'+(a.getMonth()+1),run:0,bike:0,gym:0,vol:0,drun:0,dbike:0};
+      for(const x of S.acts)if(x.start>=+a&&x.start<+b){if(x.type in w)w[x.type]+=x.dur/60;if(x.type==='run')w.drun+=x.dist;if(x.type==='bike')w.dbike+=x.dist;for(const s of x.sets||[])w.vol+=s.reps*s.kg}return w});
+    const z=[0,0,0,0,0];for(const a of S.acts)if(a.start>=+addDays(ws,-21))zoneSecs(a.hist).forEach((s,i)=>z[i]+=s);
+    const ser=[{k:'run',n:'Lari',c:'--s1'},{k:'bike',n:'Sepeda',c:'--s2'},{k:'gym',n:'Gym',c:'--s3'}];
+    return `<h1>Progres</h1>
+    <div class="card"><h2>Minggu ini</h2><div class="stats"><div class="stat"><b>${week.length}</b>sesi</div><div class="stat"><b>${num(week.reduce((n,a)=>n+a.dur,0)/3600)}</b>jam</div><div class="stat"><b>${num(week.reduce((n,a)=>n+a.dist,0))}</b>km</div></div></div>
+    <div class="card"><h2>Hari ini, ${DAYS[todayIdx()]}</h2>${planList(todayIdx(),dkey(Date.now()))}</div>
+    ${S.acts.length?`<div class="card"><h2>Menit latihan per minggu</h2><div class="legend">${ser.map(s=>`<span><i style="background:var(${s.c})"></i>${s.n}</span>`).join('')}</div>${bars(weeks,ser,'menit')}
+    <details><summary class="mute">Lihat tabel</summary><table><tr><th>Minggu</th><th>Lari (km)</th><th>Sepeda (km)</th><th>Menit</th><th>Volume gym (kg)</th></tr>${weeks.map(w=>`<tr><td>${w.label}</td><td>${num(w.drun)}</td><td>${num(w.dbike)}</td><td>${num(w.run+w.bike+w.gym,0)}</td><td>${num(w.vol,0)}</td></tr>`).join('')}</table></details></div>
+    <div class="card"><h2>Volume gym per minggu (kg × repetisi)</h2>${bars(weeks,[{k:'vol',n:'Volume',c:'--s3'}],'kg')}</div>
+    <div class="card"><h2>Zona detak jantung, 4 minggu terakhir</h2>${zoneHTML(z)}</div>`
+    :`<div class="card"><h2>Belum ada data</h2><p>Impor aktivitas dari Garmin Connect, atau rekam sesi di tab Langsung.</p><button class="pri" data-act="tab" data-t="riwayat">Impor aktivitas</button></div>`}`;
+  }
+  if(tab==='live'){
+    const warn=bleOK()?'':`<div class="card"><b>Bluetooth tidak tersedia di halaman ini.</b><p class="mute">Pemantauan detak jantung hanya berjalan jika file aplikasi (latihanku.html) dibuka lewat alamat HTTPS Anda sendiri di Chrome Android. Timer, set gym, dan GPS tergantung izin browser.</p></div>`;
+    const top=`<div class="card"><div class="hr" id="hr">--</div><div class="zone" id="zn"></div>${dev&&dev.gatt.connected?`<p class="mute" style="text-align:center">Terhubung: ${esc(dev.name||'sensor')}</p>`:`<button class="pri" style="width:100%" data-act="connect" ${bleOK()?'':'disabled'}>Hubungkan jam Garmin</button><p class="mute">Di jam, nyalakan dulu <b>Broadcast Heart Rate</b>.</p>`}</div>`;
+    if(!L)return `<h1>Latihan langsung</h1>${warn}${top}<div class="card"><div class="row"><label>Jenis<select id="lt"><option value="run">Lari/Jalan</option><option value="bike">Sepeda</option><option value="gym">Gym</option></select></label><label>Target zona<select id="lz0"><option value="0">Tanpa target</option>${[1,2,3,4,5].map(i=>`<option value="${i}">${ZN[i-1]}</option>`).join('')}</select></label></div><label style="display:flex;gap:8px;margin:10px 0"><input type="checkbox" id="lg" checked> Ukur jarak dengan GPS HP (lari/sepeda)</label><button class="pri" style="width:100%" data-act="start">Mulai sesi</button></div>`;
+    return `<h1>${SPORT[L.type]} berlangsung</h1>${warn}${top}<div class="card"><div class="stats"><div class="stat"><b id="tm">0:00</b>waktu</div>${L.type==='gym'?`<div class="stat"><b>${L.sets.length}</b>set</div><div class="stat"><b>${num(L.sets.reduce((n,s)=>n+s.reps*s.kg,0),0)}</b>kg volume</div>`:`<div class="stat"><b id="ds">0</b>km</div><div class="stat"><b id="sp">--</b>km/jam</div><div class="stat"><b id="cd">--</b>kadens</div>`}</div><div class="mute" id="gps"></div></div>
+    ${L.type==='gym'?`<div class="card"><h2>Catat set</h2><label>Gerakan<input id="ex" list="exl" value="${esc(L.sets.at(-1)?.ex||'Squat')}"></label><datalist id="exl">${EX.map(e=>`<option>${e}</option>`).join('')}</datalist><div class="row"><label>Beban (kg)<input id="kg" type="number" inputmode="decimal" min="0" step="0.5" value="${L.sets.at(-1)?.kg??20}"></label><label>Repetisi<input id="rp" type="number" inputmode="numeric" min="1" value="${L.sets.at(-1)?.reps??10}"></label><label>Istirahat (dtk)<input id="rs" type="number" inputmode="numeric" min="0" value="${L.rest??90}"></label></div><p><button class="pri" style="width:100%" data-act="set">Simpan set</button></p><b id="rest"></b>${L.sets.map(s=>`<div class="item"><span>${esc(s.ex)}</span><span>${s.kg} kg × ${s.reps}</span></div>`).reverse().join('')}</div>`:''}
+    <div class="card"><h2>Waktu di tiap zona</h2><div id="lz"></div></div>
+    <div class="row"><button data-act="pause">${L.pausedAt?'Lanjutkan':'Jeda'}</button><button class="pri" data-act="finish">Selesai & simpan</button><button class="del" data-act="discard">Buang</button></div>`;
+  }
+  if(tab==='riwayat'){
+    const list=S.acts.filter(a=>filter==='all'||a.type===filter);
+    return `<h1>Riwayat</h1><div class="card"><h2>Impor dari Garmin Connect</h2><p class="mute">Buka connect.garmin.com, pilih aktivitas, menu roda gigi, lalu <b>Export File</b> (asli/ZIP, TCX, atau GPX). File .fit, .zip, .tcx, .gpx, dan .csv bisa dipilih sekaligus.</p><input type="file" id="file" multiple></div>
+    <div class="card"><select id="flt" aria-label="Saring jenis">${[['all','Semua jenis'],...Object.entries(SPORT)].map(([k,v])=>`<option value="${k}" ${filter===k?'selected':''}>${v}</option>`).join('')}</select>
+    ${list.slice(0,100).map(a=>`<details class="item" style="display:block"><summary><b>${SPORT[a.type]}</b> · ${new Date(a.start).toLocaleDateString('id-ID',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}<br><span class="mute">${clock(a.dur)}${a.dist?' · '+num(a.dist,2)+' km':''}${a.avgHR?' · DJ rata-rata '+a.avgHR:''}${a.maxHR?' · maks '+a.maxHR:''}</span></summary>
+    ${a.type==='run'&&a.dist?`<div>Pace ${clock(a.dur/a.dist)} /km</div>`:''}${a.type==='bike'&&a.dist?`<div>Kecepatan ${num(a.dist/a.dur*3600)} km/jam</div>`:''}${a.cal?`<div>Kalori ${num(a.cal,0)}</div>`:''}
+    ${Object.keys(a.hist||{}).length?zoneHTML(zoneSecs(a.hist)):''}${(a.sets||[]).map(s=>`<div>${esc(s.ex)}: ${num(s.kg)} kg × ${s.reps}</div>`).join('')}<div class="mute">Sumber: ${esc(a.src)}</div><button class="del" data-act="rm" data-id="${esc(a.id)}">Hapus</button></details>`).join('')||'<p class="mute">Belum ada aktivitas.</p>'}${list.length>100?'<p class="mute">Menampilkan 100 terbaru.</p>':''}</div>`;
+  }
+  if(tab==='program'){
+    const ws=weekStart(Date.now());let tot=0,ok=0;
+    const days=DAYS.map((d,n)=>{const date=dkey(addDays(ws,n));S.plan[n].forEach((p,i)=>{tot++;if(isDone(date,i,p))ok++});
+      return `<div class="card"><h2>${d}${n===todayIdx()?' (hari ini)':''}</h2>${planList(n,date)}${editDay===n?`${S.plan[n].map((p,i)=>`<button class="del" data-act="delp" data-d="${n}" data-i="${i}">Hapus: ${esc(p.title)}</button> `).join('')}<div class="row"><label>Jenis<select id="pt"><option value="run">Lari/Jalan</option><option value="bike">Sepeda</option><option value="gym">Gym</option></select></label><label>Menit<input id="pm" type="number" min="5" value="30"></label><label>Zona<select id="pz"><option value="0">-</option><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option></select></label></div><label>Nama latihan<input id="pn" placeholder="mis. Interval 6×400 m"></label><div class="row"><button class="pri" data-act="addp" data-d="${n}">Tambah</button><button data-act="edit" data-d="">Tutup</button></div>`:`<button data-act="edit" data-d="${n}">Ubah</button>`}</div>`}).join('');
+    return `<h1>Program mingguan</h1><div class="card"><b>${ok} dari ${tot}</b> latihan minggu ini selesai<progress value="${ok}" max="${tot||1}" style="width:100%"></progress><p class="mute">Tercentang otomatis jika ada aktivitas sejenis di hari itu. Ini contoh program umum, sesuaikan dengan kemampuan Anda.</p></div>${days}`;
+  }
+  const b=bounds();
+  return `<h1>Pengaturan</h1><div class="card"><h2>Profil detak jantung</h2><div class="row"><label>Usia<input id="age" type="number" min="10" max="100" value="${esc(S.profile.age)}"></label><label>DJ maks<input id="mx" type="number" min="100" max="230" value="${esc(S.profile.max)}" placeholder="otomatis"></label><label>DJ istirahat<input id="rh" type="number" min="30" max="120" value="${esc(S.profile.rest)}" placeholder="opsional"></label></div><p><button class="pri" data-act="prof">Simpan</button></p><p class="mute">DJ maks dipakai: ${maxHR()} bpm${S.profile.max?'':S.profile.age?' (perkiraan 208 − 0,7 × usia)':' (angka bawaan, isi usia Anda)'}. Batas bawah zona: ${b.join(', ')}.</p></div>
+  <div class="card"><h2>Cadangan data</h2><p class="mute">Data hanya tersimpan di browser ini${storageOK?'':' (penyimpanan sedang tidak bisa dipakai)'}. Unduh cadangan secara berkala.</p><button data-act="backup">Unduh cadangan</button><label style="margin-top:10px">Pulihkan dari cadangan<input type="file" id="restore" accept=".json"></label><p><button class="del" data-act="wipe">Hapus semua data</button></p></div>`;
+}
+function render(){
+  $('app').innerHTML=view();
+  $('nav').innerHTML=TABS.map(([k,v])=>`<button data-act="tab" data-t="${k}" ${tab===k?'aria-current="page"':''}>${v}</button>`).join('');
+  paintLive();
+}
+async function backup(){
+  const data=JSON.stringify(S),filename='latihanku-cadangan.json';
+  try{const d=window.claude&&await window.claude.use('downloads');if(d){await d.save({filename,data});return}
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=filename;a.click()}catch(e){msg('Cadangan tidak jadi diunduh.')}
+}
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act]');if(!el||el.type==='checkbox')return;const d=el.dataset;
+  const A={
+    tab:()=>{tab=d.t;render();scrollTo(0,0)},
+    connect,
+    start:()=>startLive($('lt').value,+$('lz0').value,$('lg').checked),
+    go:()=>{if(L){tab='live';return render()}const p=S.plan[d.d][d.i];tab='live';render();$('lt').value=p.type;$('lz0').value=p.zone;scrollTo(0,0)},
+    pause:()=>{if(L.pausedAt){L.paused+=Date.now()-L.pausedAt;L.pausedAt=0;L.prev=null}else L.pausedAt=Date.now();render()},
+    finish:()=>ask('Selesaikan dan simpan sesi ini?',()=>stopLive(true)),
+    discard:()=>ask('Buang sesi ini tanpa menyimpan?',()=>stopLive(false)),
+    set:()=>{const ex=$('ex').value.trim(),kg=+$('kg').value,reps=+$('rp').value;if(!ex||!(reps>0)||kg<0)return msg('Isi gerakan, beban, dan repetisi.');L.rest=+$('rs').value;L.sets.push({ex,kg,reps});restEnd=L.rest?Date.now()+L.rest*1000:0;render()},
+    rm:()=>ask('Hapus aktivitas ini?',()=>{S.acts=S.acts.filter(a=>a.id!==d.id);save();render()}),
+    edit:()=>{editDay=d.d===''?null:+d.d;render()},
+    addp:()=>{const type=$('pt').value;S.plan[d.d].push(P(type,$('pn').value.trim()||SPORT[type],+$('pm').value||30,type==='gym'?0:+$('pz').value));save();render()},
+    delp:()=>{S.plan[d.d].splice(d.i,1);save();render()},
+    prof:()=>{S.profile={age:$('age').value,max:$('mx').value,rest:$('rh').value};save();render()},
+    backup,
+    wipe:()=>ask('Hapus semua aktivitas, program, dan profil?',()=>{S={profile:{age:'',max:'',rest:''},acts:[],plan:defPlan(),done:{}};save();render()})
+  };
+  A[d.act]&&A[d.act]();
+});
+document.addEventListener('change',async e=>{
+  const t=e.target;
+  if(t.dataset.act==='done'){S.done[t.dataset.k]=t.checked;save();render()}
+  else if(t.id==='file')importFiles([...t.files]);
+  else if(t.id==='flt'){filter=t.value;render()}
+  else if(t.id==='restore'&&t.files[0]){try{const n=JSON.parse(await t.files[0].text());if(!Array.isArray(n.acts)||!Array.isArray(n.plan)||n.plan.length!==7)throw 0;
+    n.acts.forEach(a=>{if(!(a.type in SPORT))a.type='other';for(const k of ['start','dur','dist','cal','avgHR','maxHR'])a[k]=+a[k]||0;a.sets=(a.sets||[]).map(s=>({ex:String(s.ex),kg:+s.kg||0,reps:+s.reps||0}))});
+    n.plan=n.plan.map(day=>day.map(p=>P(p.type in SPORT?p.type:'other',String(p.title),+p.min||30,+p.zone||0)));
+    ask('Ganti data saat ini dengan isi cadangan?',()=>{S=Object.assign(S,n);save();render()})}catch(x){msg('File cadangan tidak valid.')}}
+});
+const tip=e=>{const t=e.target.dataset?.tip,b=$('tip');if(!t){b.style.display='none';return}b.textContent=t;b.style.display='block';b.style.left=Math.max(4,Math.min(e.clientX-60,innerWidth-b.offsetWidth-4))+'px';b.style.top=Math.max(4,e.clientY-60)+'px'};
+document.addEventListener('pointermove',tip);document.addEventListener('pointerdown',tip);
+addEventListener('beforeunload',e=>{if(L)e.preventDefault()});
+render();
+</script>
+</body>
+</html>
